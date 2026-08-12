@@ -1,0 +1,910 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Apollo AgriVerse | Digital Twin</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        oxford: '#081D3A',
+                        oldgold: '#CFB53B',
+                        panel: '#07101d',
+                        card: '#0f1a2a',
+                        cyanAccent: '#06b6d4',
+                        emeraldAccent: '#10b981'
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['Roboto Mono', 'monospace']
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Roboto+Mono:wght@400;500;700&display=swap');
+        
+        body { 
+            font-family: 'Inter', sans-serif; 
+            overflow: hidden; 
+            background-color: #040d1a; 
+            color: #e2e8f0;
+            user-select: none;
+        }
+        .glass-panel { 
+            background: rgba(7, 16, 29, 0.85);
+            backdrop-filter: blur(16px); 
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.08); 
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.5);
+            transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        
+        .chart-container { position: relative; width: 100%; height: 140px; }
+        
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 4px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 4px; }
+        
+        .progress-bar-bg { background: rgba(255,255,255,0.1); border-radius: 9999px; height: 6px; overflow: hidden; }
+        .progress-bar-fill { height: 100%; transition: width 0.3s ease; }
+
+        .btn-weather.active { background: rgba(255,255,255,0.1); border-color: rgba(255,255,255,0.3); color: white; }
+    </style>
+</head>
+<body class="antialiased">
+
+    <!-- HEADER -->
+    <header class="h-16 border-b border-white/10 glass-panel flex items-center justify-between px-6 z-50 relative">
+        <div class="flex items-center gap-4">
+            <div class="relative w-8 h-8 rounded flex items-center justify-center bg-emeraldAccent/20 border border-emeraldAccent/50">
+                <i data-lucide="grape" class="text-emeraldAccent w-5 h-5"></i>
+            </div>
+            <div>
+                <h1 class="font-bold text-sm tracking-wide text-white">APOLLO AGRIVERSE</h1>
+                <p class="text-[9px] uppercase tracking-widest text-slate-400 font-mono">Digital Twin • Simulation Mode</p>
+            </div>
+        </div>
+        <div class="flex gap-4 items-center">
+            <span class="text-[10px] font-mono font-bold text-emeraldAccent px-3 py-1 bg-emeraldAccent/10 rounded border border-emeraldAccent/20 flex items-center gap-2">
+                <span class="w-1.5 h-1.5 rounded-full bg-emeraldAccent animate-pulse"></span> SYNTHETIC TELEMETRY
+            </span>
+        </div>
+    </header>
+
+    <main class="flex h-[calc(100vh-64px)] w-full overflow-hidden relative">
+        
+        <!-- 3D VIEWPORT -->
+        <section class="absolute inset-0 bg-black overflow-hidden z-0" id="viewport-container">
+            <div id="three-container" class="absolute inset-0 cursor-crosshair"></div>
+            
+            <!-- Contextual Info Overlay -->
+            <div id="info-overlay" class="absolute top-6 left-1/2 -translate-x-1/2 glass-panel px-6 py-3 rounded-full pointer-events-none transition-opacity duration-500 flex items-center gap-3">
+                <i data-lucide="map" class="text-cyanAccent w-4 h-4"></i>
+                <span class="font-mono font-bold text-white text-xs tracking-wider uppercase" id="info-title">FARM OVERVIEW</span>
+            </div>
+        </section>
+
+        <!-- PANEL TOGGLES -->
+        <button onclick="togglePanel('left')" class="absolute top-6 left-4 z-50 p-2 glass-panel rounded-lg text-slate-400 hover:text-white border border-white/10 shadow-lg">
+            <i data-lucide="panel-left" class="w-5 h-5"></i>
+        </button>
+        <button onclick="togglePanel('right')" class="absolute top-6 right-4 z-50 p-2 glass-panel rounded-lg text-slate-400 hover:text-white border border-white/10 shadow-lg">
+            <i data-lucide="panel-right" class="w-5 h-5"></i>
+        </button>
+
+        <!-- LEFT SIDEBAR: Navigation & Specs -->
+        <aside id="left-panel" class="w-80 h-[calc(100%-3rem)] m-6 p-5 flex flex-col gap-4 z-40 overflow-y-auto relative glass-panel rounded-xl">
+            
+            <h2 class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-2 flex items-center gap-2">
+                <i data-lucide="zoom-in" class="w-4 h-4"></i> Spatial Resolution
+            </h2>
+            
+            <div class="flex flex-col gap-2 mb-4">
+                <button onclick="setView('macro')" id="btn-macro" class="btn-nav w-full p-3 rounded-lg text-left flex items-center gap-3 border border-emeraldAccent bg-emeraldAccent/10 text-white transition-all">
+                    <i data-lucide="map" class="w-4 h-4 text-emeraldAccent"></i>
+                    <span class="font-bold text-sm">Farm View</span>
+                </button>
+                <button onclick="setView('meso')" id="btn-meso" class="btn-nav w-full p-3 rounded-lg text-left flex items-center gap-3 border border-white/10 bg-white/5 text-slate-400 hover:text-white transition-all">
+                    <i data-lucide="leaf" class="w-4 h-4"></i>
+                    <span class="font-bold text-sm">Crop View</span>
+                </button>
+                <button onclick="setView('micro')" id="btn-micro" class="btn-nav w-full p-3 rounded-lg text-left flex items-center gap-3 border border-white/10 bg-white/5 text-slate-400 hover:text-white transition-all">
+                    <i data-lucide="layers" class="w-4 h-4"></i>
+                    <span class="font-bold text-sm">Soil & Hydrogel</span>
+                </button>
+            </div>
+
+            <!-- Intelligent Soil -->
+            <div class="bg-card p-4 rounded-xl border border-white/5">
+                <h3 class="text-[10px] text-cyanAccent uppercase tracking-widest mb-3 font-bold">Intelligent Soil</h3>
+                <div class="flex justify-between items-end mb-2">
+                    <span class="text-xs text-slate-300">Moisture Profile</span>
+                    <span class="text-xs font-mono text-cyanAccent" id="val-moisture">62.4%</span>
+                </div>
+                <div class="chart-container">
+                    <canvas id="moistureChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Smart Mulching -->
+            <div class="bg-card p-4 rounded-xl border border-white/5 flex-1">
+                <h3 class="text-[10px] text-cyanAccent uppercase tracking-widest mb-3 font-bold">Smart Mulching</h3>
+                <div class="space-y-3 font-mono text-xs">
+                    <div class="flex justify-between border-b border-white/10 pb-2">
+                        <span class="text-slate-400">Film Temp</span><span class="text-white" id="val-mulch-temp">38.5°C</span>
+                    </div>
+                    <div class="flex justify-between border-b border-white/10 pb-2">
+                        <span class="text-slate-400">Soil Surface Temp</span><span class="text-emeraldAccent">27.0°C</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-slate-400">Evap. Reduced</span><span class="text-white">41%</span>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- RIGHT SIDEBAR: Controls & Predictions -->
+        <aside id="right-panel" class="w-80 h-[calc(100%-3rem)] m-6 ml-auto flex flex-col gap-4 z-40 relative">
+            
+            <!-- Weather Control (Pill) -->
+            <div class="glass-panel p-2 rounded-xl flex items-center justify-between border border-white/10">
+                <span class="text-[10px] text-slate-400 uppercase tracking-widest font-bold ml-2">Weather:</span>
+                <div class="flex gap-1">
+                    <button onclick="setWeather('sun')" id="btn-sun" class="btn-weather p-2 rounded-lg text-slate-400 hover:text-white transition"><i data-lucide="sun" class="w-4 h-4"></i></button>
+                    <button onclick="setWeather('normal')" id="btn-normal" class="btn-weather active p-2 rounded-lg text-slate-400 hover:text-white transition"><i data-lucide="cloud" class="w-4 h-4"></i></button>
+                    <button onclick="setWeather('rain')" id="btn-rain" class="btn-weather p-2 rounded-lg text-slate-400 hover:text-white transition"><i data-lucide="cloud-rain" class="w-4 h-4"></i></button>
+                </div>
+            </div>
+
+            <!-- Simulation Timeline -->
+            <div class="glass-panel p-5 rounded-xl border border-white/10 flex flex-col gap-4">
+                <div class="flex justify-between items-center">
+                    <span class="text-[10px] text-slate-400 uppercase tracking-widest font-bold">Simulation Timeline</span>
+                    <span class="text-xs font-mono font-bold text-emeraldAccent" id="day-counter">DAY 0 • GERMINATION</span>
+                </div>
+                <div class="flex items-center gap-4">
+                    <button onclick="togglePlay()" id="play-btn" class="w-10 h-10 rounded-full bg-rose-500/20 text-rose-500 border border-rose-500/50 flex items-center justify-center hover:bg-rose-500/40 transition">
+                        <i data-lucide="play" class="w-5 h-5 ml-1" id="play-icon"></i>
+                    </button>
+                    <div class="flex-1 progress-bar-bg">
+                        <div class="progress-bar-fill bg-emeraldAccent" id="timeline-progress" style="width: 0%"></div>
+                    </div>
+                </div>
+                <p class="text-[9px] text-slate-400 text-center">Press play to watch crops grow physically in 3D.</p>
+            </div>
+
+            <!-- ML Predictions -->
+            <div class="glass-panel p-5 rounded-xl border border-white/10 flex-1 flex flex-col">
+                <div class="flex justify-between items-center mb-6">
+                    <h3 class="text-sm text-cyanAccent font-bold uppercase tracking-wider">ML Predictions</h3>
+                    <i data-lucide="refresh-cw" class="w-4 h-4 text-slate-400"></i>
+                </div>
+
+                <div class="space-y-5">
+                    <div>
+                        <div class="flex justify-between text-xs font-mono mb-2">
+                            <span class="text-slate-300">Expected Yield</span>
+                            <span class="text-white font-bold" id="pred-yield">0.0 t/ac</span>
+                        </div>
+                        <div class="progress-bar-bg"><div class="progress-bar-fill bg-emeraldAccent" id="bar-yield" style="width: 0%"></div></div>
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-xs font-mono mb-2">
+                            <span class="text-slate-300">Water Stress Risk</span>
+                            <span class="text-white font-bold" id="pred-stress">0.00</span>
+                        </div>
+                        <div class="progress-bar-bg"><div class="progress-bar-fill bg-cyanAccent" id="bar-stress" style="width: 0%"></div></div>
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-xs font-mono mb-2">
+                            <span class="text-slate-300">Hydrogel Saturation</span>
+                            <span class="text-white font-bold" id="pred-gel">80%</span>
+                        </div>
+                        <div class="progress-bar-bg"><div class="progress-bar-fill bg-blue-500" id="bar-gel" style="width: 80%"></div></div>
+                    </div>
+                </div>
+
+                <div class="mt-auto">
+                    <div class="bg-card border border-white/5 rounded-lg p-3 flex justify-between items-center mb-3">
+                        <span class="text-[10px] text-slate-400 uppercase tracking-widest">Irrigation Need:</span>
+                        <span class="text-xs font-bold text-emeraldAccent" id="rec-action">NOT REQUIRED</span>
+                    </div>
+                    <p class="text-[10px] text-slate-400 leading-relaxed" id="rec-reason">
+                        AI Advisor: Expected rainfall and current hydrogel saturation can satisfy root-zone demand for ~30 hours. Delay irrigation.
+                    </p>
+                </div>
+            </div>
+            
+            <!-- Hydrogel Optimizer Button -->
+            <button onclick="openFormulaModal()" class="glass-panel p-3 rounded-xl border border-purple-500/50 text-purple-400 text-xs font-bold tracking-widest uppercase hover:bg-purple-500/20 transition flex items-center justify-center gap-2 shadow-[0_0_15px_rgba(168,85,247,0.2)]">
+                <i data-lucide="beaker" class="w-4 h-4"></i> Hydrogel Optimizer Lab
+            </button>
+        </aside>
+    </main>
+
+    <!-- FORMULA MODAL -->
+    <div id="formula-modal" class="fixed inset-0 z-[100] hidden items-center justify-center bg-black/80 backdrop-blur-md">
+        <div class="glass-panel border border-purple-500/50 rounded-2xl p-8 max-w-lg w-full shadow-[0_0_40px_rgba(168,85,247,0.2)] mx-4 relative overflow-hidden">
+            <div class="relative z-10">
+                <div class="flex justify-between items-start mb-4">
+                    <h2 class="text-lg font-bold text-white tracking-wider flex items-center gap-3">
+                        <i data-lucide="beaker" class="text-purple-400"></i> AI Material Optimization
+                    </h2>
+                    <button onclick="closeFormulaModal()" class="text-slate-400 hover:text-white"><i data-lucide="x"></i></button>
+                </div>
+                
+                <p class="text-xs text-slate-300 mb-6 font-light">
+                    The Digital Twin uses Bayesian Optimization to maximize the objective function of the stimuli-responsive hydrogel based on current soil telemetry.
+                </p>
+                
+                <div class="bg-black/50 p-5 rounded-xl font-mono text-xs text-white mb-6 border border-purple-500/30">
+                    <div class="space-y-3">
+                        <div class="flex justify-between items-center border-b border-white/10 pb-2">
+                            <span class="text-slate-400">Polyacrylamide:</span> 
+                            <span class="text-white">2.5 % w/w</span>
+                        </div>
+                        <div class="flex justify-between items-center border-b border-white/10 pb-2">
+                            <span class="text-slate-400">Nano Cellulose:</span> 
+                            <span class="text-white">0.5 % w/w</span>
+                        </div>
+                        <div class="flex justify-between items-center border-b border-white/10 pb-2">
+                            <span class="text-slate-400">Crosslinker (MBA):</span> 
+                            <span class="text-purple-400 font-bold bg-purple-400/10 px-2 py-0.5 rounded">+ 0.02%</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="p-4 bg-emeraldAccent/10 border border-emeraldAccent/30 rounded-xl mb-6">
+                    <p class="text-xs leading-relaxed text-slate-200">
+                        <strong class="text-emeraldAccent font-mono tracking-wider">AI RECOMMENDATION:</strong><br> 
+                        Synthesize next batch by increasing MBA cross-linking density. This restricts rapid swelling but extends moisture release duration by 14.5 hours during peak thermal stress.
+                    </p>
+                </div>
+
+                <button onclick="closeFormulaModal()" class="w-full bg-purple-600/50 hover:bg-purple-500/50 text-white py-3 rounded-lg font-mono font-bold tracking-widest transition border border-purple-500">
+                    APPLY FORMULA TO TWIN
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Initialize Icons
+        lucide.createIcons();
+
+        // --- UI TOGGLES ---
+        let leftOpen = true;
+        let rightOpen = true;
+        function togglePanel(side) {
+            const panel = document.getElementById(`${side}-panel`);
+            if(side === 'left') {
+                leftOpen = !leftOpen;
+                panel.style.transform = leftOpen ? 'translateX(0)' : 'translateX(-120%)';
+            } else {
+                rightOpen = !rightOpen;
+                panel.style.transform = rightOpen ? 'translateX(0)' : 'translateX(120%)';
+            }
+        }
+        function openFormulaModal() { document.getElementById('formula-modal').style.display = 'flex'; }
+        function closeFormulaModal() { document.getElementById('formula-modal').style.display = 'none'; }
+
+        // --- SIMULATION STATE ---
+        const MAX_DAYS = 150;
+        let state = {
+            day: 0,
+            isPlaying: false,
+            view: 'macro',
+            weather: 'normal',
+            moistureHistory: Array(15).fill(60),
+            gelHistory: Array(15).fill(80)
+        };
+
+        // --- CHART.JS SETUP ---
+        Chart.defaults.color = 'rgba(255, 255, 255, 0.6)';
+        Chart.defaults.font.family = "'Roboto Mono', monospace";
+        const ctxMoisture = document.getElementById('moistureChart').getContext('2d');
+        const moistureChart = new Chart(ctxMoisture, {
+            type: 'line',
+            data: {
+                labels: Array(15).fill(''),
+                datasets: [
+                    { label: 'Moisture', data: state.moistureHistory, borderColor: '#10b981', backgroundColor: 'rgba(16, 185, 129, 0.1)', fill: true, tension: 0.4, pointRadius: 0 },
+                    { label: 'Hydrogel', data: state.gelHistory, borderColor: '#06b6d4', borderDash: [5,5], fill: false, tension: 0.4, pointRadius: 0 }
+                ]
+            },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { display: false }, y: { min: 0, max: 100 } } }
+        });
+
+        // --- THREE.JS ENGINE ---
+        const container = document.getElementById('three-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x040d1a);
+        scene.fog = new THREE.FogExp2(0x040d1a, 0.015);
+
+        const camera = new THREE.PerspectiveCamera(45, container.offsetWidth / container.offsetHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+        renderer.setSize(container.offsetWidth, container.offsetHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.1;
+        container.appendChild(renderer.domElement);
+
+        // Lighting
+        const hemiLight = new THREE.HemisphereLight(0x4a6b8c, 0x2b1c10, 0.6);
+        scene.add(hemiLight);
+        const dirLight = new THREE.DirectionalLight(0xffeedd, 1.8);
+        dirLight.position.set(30, 40, -10);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 2048; 
+        dirLight.shadow.mapSize.height = 2048;
+        scene.add(dirLight);
+
+        // Weather Systems
+        const rainCount = 5000;
+        const rainGeo = new THREE.BufferGeometry();
+        const rainPos = new Float32Array(rainCount * 3);
+        for(let i=0; i<rainCount*3; i+=3) {
+            rainPos[i] = (Math.random() - 0.5) * 100;
+            rainPos[i+1] = Math.random() * 60;
+            rainPos[i+2] = (Math.random() - 0.5) * 100;
+        }
+        rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+        const rainMat = new THREE.PointsMaterial({ color: 0xaaddff, size: 0.1, transparent: true, opacity: 0 });
+        const rainSystem = new THREE.Points(rainGeo, rainMat);
+        scene.add(rainSystem);
+
+        // GROUPS
+        const macroGroup = new THREE.Group(); // The Farm
+        const mesoGroup = new THREE.Group();  // The Plant (Trellis)
+        const microGroup = new THREE.Group(); // The Soil
+        scene.add(macroGroup);
+        scene.add(mesoGroup);
+        scene.add(microGroup);
+
+        // --- 1. MACRO: GRAPE TRELLIS FARM ---
+        // Realistic rolling hills
+        const terrainGeo = new THREE.PlaneGeometry(100, 100, 128, 128);
+        const posAttr = terrainGeo.attributes.position;
+        for (let i = 0; i < posAttr.count; i++) {
+            const x = posAttr.getX(i);
+            const y = posAttr.getY(i);
+            posAttr.setZ(i, Math.sin(x * 0.1) * 1.5 + Math.cos(y * 0.1) * 1.0);
+        }
+        terrainGeo.computeVertexNormals();
+        
+        // UPGRADED: Translucent soil material to see the entire underground network
+        const terrainMat = new THREE.MeshPhysicalMaterial({ 
+            color: 0x241710, 
+            roughness: 0.8,
+            transparent: true,
+            opacity: 0.65,
+            depthWrite: false 
+        });
+        const terrain = new THREE.Mesh(terrainGeo, terrainMat);
+        terrain.rotation.x = -Math.PI / 2;
+        terrain.receiveShadow = true;
+        macroGroup.add(terrain);
+
+        // NEW: Farm-wide Underground Hydrogels (Instanced for extreme performance)
+        const farmGelCount = 15000;
+        const farmGelGeo = new THREE.SphereGeometry(0.12, 8, 8);
+        const farmGelMat = new THREE.MeshPhysicalMaterial({
+            color: 0x38bdf8,
+            emissive: 0x0ea5e9,
+            emissiveIntensity: 1.5,
+            transparent: true,
+            opacity: 0.85
+        });
+        const farmGels = new THREE.InstancedMesh(farmGelGeo, farmGelMat, farmGelCount);
+        farmGels.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        const dummyGel = new THREE.Object3D();
+        let gelCount = 0;
+        const farmGelData = [];
+
+        // Distribute tens of thousands of hydrogels underneath the crop rows
+        for(let r=-10; r<10; r++) {
+            const x = r * 4;
+            for(let z=-40; z<=40; z+=0.5) { 
+                if (gelCount >= farmGelCount) break;
+                if (Math.random() > 0.4) continue; // Natural sparse distribution
+
+                const px = x + (Math.random() - 0.5) * 1.2; // Width of root zone
+                const py = -0.2 - Math.random() * 2.5; // Depth underground
+                const pz = z + (Math.random() - 0.5) * 1.2;
+
+                const isSwollen = Math.random() > 0.5;
+                const baseScale = isSwollen ? (0.8 + Math.random() * 0.5) : (0.3 + Math.random() * 0.3);
+                const phase = Math.random() * Math.PI * 2;
+
+                farmGelData.push({ px, py, pz, baseScale, phase });
+
+                dummyGel.position.set(px, py, pz);
+                dummyGel.scale.set(baseScale, baseScale, baseScale);
+                dummyGel.updateMatrix();
+                farmGels.setMatrixAt(gelCount, dummyGel.matrix);
+                gelCount++;
+            }
+        }
+        macroGroup.add(farmGels);
+
+        // Trellis Rows & Mulch
+        const woodMat = new THREE.MeshStandardMaterial({ color: 0x3E2723, roughness: 0.9 });
+        const leafMat = new THREE.MeshPhysicalMaterial({ color: 0x16a34a, roughness: 0.5, side: THREE.DoubleSide });
+        const mulchMat = new THREE.MeshStandardMaterial({ color: 0x111, roughness: 0.2 });
+        
+        const macroCanopies = []; 
+
+        for(let r=-10; r<10; r++) {
+            const x = r * 4; // Wider spacing for grape rows
+            
+            // Mulch strip
+            const mulch = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 100), mulchMat);
+            mulch.rotation.x = -Math.PI / 2;
+            mulch.position.set(x, 0.1, 0);
+            macroGroup.add(mulch);
+
+            // Trellis Posts
+            for(let z=-40; z<=40; z+=6) {
+                // Main post
+                const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.8), woodMat);
+                post.position.set(x, 1.4, z);
+                post.castShadow = true;
+                macroGroup.add(post);
+                
+                // Cross arm (T-Trellis)
+                const cross = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.8), woodMat);
+                cross.rotation.z = Math.PI / 2;
+                cross.position.set(x, 2.5, z);
+                macroGroup.add(cross);
+            }
+
+            // Continuous Canopy
+            const canopy = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.2, 100), leafMat);
+            canopy.position.set(x, 2.2, 0); // High up on trellis
+            canopy.castShadow = true;
+            macroCanopies.push(canopy);
+            macroGroup.add(canopy);
+        }
+
+        // --- 2. MESO: SINGLE VINE LIFECYCLE ---
+        // Trunk
+        const trunkGeo = new THREE.CylinderGeometry(0.1, 0.15, 2.2);
+        const mesoTrunk = new THREE.Mesh(trunkGeo, woodMat);
+        mesoTrunk.position.set(0, 1.1, 0);
+        mesoTrunk.castShadow = true;
+        mesoGroup.add(mesoTrunk);
+        
+        // Trellis Wires (Meso)
+        const wireMat = new THREE.MeshStandardMaterial({color: 0x888888, roughness: 0.4});
+        const wire1 = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 10), wireMat);
+        wire1.rotation.x = Math.PI/2;
+        wire1.position.set(0.8, 2.2, 0);
+        mesoGroup.add(wire1);
+        const wire2 = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 10), wireMat);
+        wire2.rotation.x = Math.PI/2;
+        wire2.position.set(-0.8, 2.2, 0);
+        mesoGroup.add(wire2);
+
+        // Canopy (Individual Leaves)
+        const mesoLeaves = new THREE.Group();
+        mesoLeaves.position.set(0, 2.2, 0); // Top of trunk
+        for(let i=0; i<200; i++) {
+            const leaf = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.5), leafMat);
+            // Spread out along the wires
+            leaf.position.set((Math.random()-0.5)*2.5, (Math.random()-0.5)*0.8, (Math.random()-0.5)*6);
+            leaf.rotation.set(Math.random()*Math.PI, Math.random()*Math.PI, 0);
+            leaf.castShadow = true;
+            mesoLeaves.add(leaf);
+        }
+        mesoGroup.add(mesoLeaves);
+
+        // Germination seed: the only visible crop form from Day 0 to Day 14.
+        const seedMat = new THREE.MeshPhysicalMaterial({ color: 0x7c4a21, roughness: 0.75 });
+        const mesoSeed = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 16), seedMat);
+        mesoSeed.position.set(0, 0.12, 0);
+        mesoGroup.add(mesoSeed);
+
+        // Flowering: visible from Day 45 until fruit set begins on Day 65.
+        const flowerPetalMat = new THREE.MeshStandardMaterial({ color: 0xfff3b0, emissive: 0x5b4b10, emissiveIntensity: 0.25, side: THREE.DoubleSide });
+        const flowerCenterMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0x713f12, emissiveIntensity: 0.4 });
+        const mesoFlowers = new THREE.Group();
+        for(let i=0; i<45; i++) {
+            const bloom = new THREE.Group();
+            const bloomX = (Math.random()-0.5)*2.0;
+            const bloomY = 2.1 + (Math.random()-0.5)*0.8;
+            const bloomZ = (Math.random()-0.5)*5.5;
+            for(let p=0; p<5; p++) {
+                const petal = new THREE.Mesh(new THREE.CircleGeometry(0.065, 10), flowerPetalMat);
+                petal.position.set(Math.cos(p * Math.PI * 2 / 5) * 0.07, Math.sin(p * Math.PI * 2 / 5) * 0.07, 0);
+                bloom.add(petal);
+            }
+            bloom.add(new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 10), flowerCenterMat));
+            bloom.position.set(bloomX, bloomY, bloomZ);
+            mesoFlowers.add(bloom);
+        }
+        mesoGroup.add(mesoFlowers);
+
+        // Grapes
+        const grapeMat = new THREE.MeshPhysicalMaterial({ color: 0x16a34a, roughness: 0.1, clearcoat: 0.5 }); // Starts green
+        const mesoGrapes = new THREE.Group();
+        mesoGrapes.position.set(0, 1.8, 0); // Hanging underneath the canopy
+        for(let c=0; c<8; c++) {
+            // Distribute clusters
+            const clusterX = (Math.random()-0.5)*1.5;
+            const clusterZ = (Math.random()-0.5)*5;
+            for(let g=0; g<25; g++) {
+                const grape = new THREE.Mesh(new THREE.SphereGeometry(0.05, 16, 16), grapeMat);
+                // Cone shape for bunch
+                const yDrop = -(g*0.03);
+                const radius = (1 - (g/25)) * 0.15;
+                const angle = g * 2.4;
+                grape.position.set(clusterX + Math.cos(angle)*radius, yDrop, clusterZ + Math.sin(angle)*radius);
+                mesoGrapes.add(grape);
+            }
+        }
+        mesoGroup.add(mesoGrapes);
+        mesoGroup.visible = false;
+
+        // --- 3. MICRO: SOIL DIORAMA ---
+        // 3.1 Main Soil Block (Made translucent to see underground hydrogels)
+        const soilGeo = new THREE.BoxGeometry(4, 3, 4);
+        const dirtBox = new THREE.Mesh(
+            soilGeo, 
+            new THREE.MeshPhysicalMaterial({ 
+                color: 0x3d2616, 
+                roughness: 0.9,
+                transparent: true,
+                opacity: 0.45,
+                depthWrite: false // Crucial: prevents hiding internal objects
+            })
+        );
+        dirtBox.position.set(0, -1.5, 0);
+        
+        // Add technical wireframe edges around the soil block
+        const soilEdges = new THREE.LineSegments(
+            new THREE.EdgesGeometry(soilGeo),
+            new THREE.LineBasicMaterial({ color: 0x8b5a2b, transparent: true, opacity: 0.5 })
+        );
+        dirtBox.add(soilEdges);
+        microGroup.add(dirtBox);
+
+        // 3.2 Sensor-Integrated Mulching System (Top Layer)
+        const mulchBox = new THREE.Mesh(
+            new THREE.BoxGeometry(4.05, 0.1, 4.05),
+            new THREE.MeshStandardMaterial({ color: 0x8a9296, roughness: 0.8 })
+        );
+        mulchBox.position.set(0, 0.05, 0);
+        microGroup.add(mulchBox);
+
+        // 3.3 Surface Plants
+        const plantGeo = new THREE.PlaneGeometry(0.6, 1.2);
+        plantGeo.translate(0, 0.6, 0);
+        const plantMat = new THREE.MeshStandardMaterial({ color: 0x65a30d, side: THREE.DoubleSide });
+        for (let i = 0; i < 5; i++) {
+            const px = (Math.random() - 0.5) * 3;
+            const pz = (Math.random() - 0.5) * 3;
+            for (let l = 0; l < 2; l++) {
+                const leaf = new THREE.Mesh(plantGeo, plantMat);
+                leaf.position.set(px, 0.1, pz);
+                leaf.rotation.y = (Math.PI / 2) * l + Math.random();
+                microGroup.add(leaf);
+            }
+        }
+
+        // 3.4 Root System
+        const rootMat = new THREE.LineBasicMaterial({ color: 0xd2b48c, transparent: true, opacity: 0.6 });
+        for (let i = 0; i < 6; i++) {
+            const rx = (Math.random() - 0.5) * 2.5;
+            const rz = (Math.random() - 0.5) * 2.5;
+            
+            const buildRoot = (sx, sy, sz, depth) => {
+                if (depth > 3) return;
+                const points = [new THREE.Vector3(sx, sy, sz)];
+                let cx = sx, cy = sy, cz = sz;
+                for (let s = 0; s < 4; s++) {
+                    cx += (Math.random() - 0.5) * 0.4;
+                    cy -= Math.random() * 0.5 + 0.1;
+                    cz += (Math.random() - 0.5) * 0.4;
+                    points.push(new THREE.Vector3(cx, cy, cz));
+                    if (Math.random() > 0.5) buildRoot(cx, cy, cz, depth + 1);
+                }
+                microGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), rootMat));
+            };
+            buildRoot(rx, 0, rz, 0);
+        }
+
+        // 3.5 Intelligent Hydrogels (Swollen/Contracted) & Polymer Network
+        const gels = [];
+        const swollenMat = new THREE.MeshPhysicalMaterial({ 
+            color: 0x38bdf8, 
+            emissive: 0x38bdf8, 
+            emissiveIntensity: 1.0, 
+            transparent: true, 
+            opacity: 0.9, 
+            clearcoat: 1.0 
+        });
+        const contractedMat = new THREE.MeshPhysicalMaterial({ 
+            color: 0x1e40af, 
+            emissive: 0x1e3a8a, 
+            emissiveIntensity: 0.8, 
+            transparent: true, 
+            opacity: 0.7 
+        });
+        
+        const gelPositions = [];
+        for (let i = 0; i < 90; i++) {
+            const isSwollen = Math.random() > 0.4;
+            // Larger beads for swollen state, small beads for contracted
+            const radius = isSwollen ? (0.08 + Math.random() * 0.06) : (0.03 + Math.random() * 0.02);
+            const gel = new THREE.Mesh(new THREE.SphereGeometry(radius, 16, 16), isSwollen ? swollenMat : contractedMat);
+            
+            const px = (Math.random() - 0.5) * 3.6;
+            const py = -Math.random() * 2.8 - 0.1;
+            const pz = (Math.random() - 0.5) * 3.6;
+            gel.position.set(px, py, pz);
+            gelPositions.push(gel.position.clone());
+            
+            gels.push({ mesh: gel, isSwollen: isSwollen });
+            microGroup.add(gel);
+        }
+
+        // Polymer Connections
+        const networkMat = new THREE.LineBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.5 });
+        // --- CAMERA LOGIC ---
+        const views = {
+            macro: { pos: new THREE.Vector3(30, 25, 30), look: new THREE.Vector3(0, 0, 0), title: "FARM OVERVIEW" },
+            meso: { pos: new THREE.Vector3(0, 2.5, 8), look: new THREE.Vector3(0, 1.8, 0), title: "CROP LIFECYCLE" },
+            micro: { pos: new THREE.Vector3(5, 1.5, 6), look: new THREE.Vector3(0, -1.0, 0), title: "INTELLIGENT SOIL BLUEPRINT" }
+        };
+
+        let currentCamPos = new THREE.Vector3().copy(views.macro.pos);
+        let currentLook = new THREE.Vector3().copy(views.macro.look);
+
+        window.setView = function(mode) {
+            state.view = mode;
+            // Update UI buttons
+            document.querySelectorAll('.btn-nav').forEach(b => {
+                b.classList.remove('border-emeraldAccent', 'bg-emeraldAccent/10', 'text-white');
+                b.classList.add('border-white/10', 'bg-white/5', 'text-slate-400');
+                b.querySelector('i').classList.remove('text-emeraldAccent');
+            });
+            const activeBtn = document.getElementById('btn-' + mode);
+            activeBtn.classList.remove('border-white/10', 'bg-white/5', 'text-slate-400');
+            activeBtn.classList.add('border-emeraldAccent', 'bg-emeraldAccent/10', 'text-white');
+            activeBtn.querySelector('i').classList.add('text-emeraldAccent');
+            
+            document.getElementById('info-title').innerText = views[mode].title;
+
+            // Visibility
+            macroGroup.visible = mode === 'macro';
+            mesoGroup.visible = mode === 'meso';
+            microGroup.visible = mode === 'micro';
+        };
+
+        window.setWeather = function(type) {
+            state.weather = type;
+            document.querySelectorAll('.btn-weather').forEach(b => b.classList.remove('active'));
+            document.getElementById('btn-' + type).classList.add('active');
+
+            if(type === 'rain') {
+                rainMat.opacity = 0.6;
+                scene.background.setHex(0x1a2436);
+                scene.fog.color.setHex(0x1a2436);
+                terrainMat.roughness = 0.3; terrainMat.clearcoat = 1.0;
+            } else {
+                rainMat.opacity = 0;
+                scene.background.setHex(0x040d1a);
+                scene.fog.color.setHex(0x040d1a);
+                terrainMat.roughness = 0.8; terrainMat.clearcoat = 0.1;
+            }
+        };
+
+        // --- SIMULATION TIMELINE LOGIC ---
+        window.togglePlay = function() {
+            state.isPlaying = !state.isPlaying;
+            const btn = document.getElementById('play-btn');
+            const icon = document.getElementById('play-icon');
+            if(state.isPlaying) {
+                btn.classList.replace('text-rose-500', 'text-emeraldAccent');
+                btn.classList.replace('border-rose-500/50', 'border-emeraldAccent/50');
+                btn.classList.replace('bg-rose-500/20', 'bg-emeraldAccent/20');
+                icon.setAttribute('data-lucide', 'pause');
+            } else {
+                btn.classList.replace('text-emeraldAccent', 'text-rose-500');
+                btn.classList.replace('border-emeraldAccent/50', 'border-rose-500/50');
+                btn.classList.replace('bg-emeraldAccent/20', 'bg-rose-500/20');
+                icon.setAttribute('data-lucide', 'play');
+            }
+            lucide.createIcons();
+        };
+
+        function updatePlantGrowth() {
+            const day = state.day;
+            
+            // Requested lifecycle: 0 seed, 15 vegetative, 45 flowering,
+            // 65 fruit set, 95 berry development, 120 ripening, 150 harvest.
+            const canopyScale = day < 15 ? 0 : Math.min(1, (day - 15) / 30);
+            macroCanopies.forEach(c => {
+                c.scale.set(1, canopyScale, 1);
+                if (day >= 120) c.material.color.lerpColors(new THREE.Color(0x16a34a), new THREE.Color(0x854d0e), Math.min(1, (day-120)/30));
+                else c.material.color.setHex(0x16a34a);
+            });
+
+            // Germination is intentionally seed-only: no trunk, foliage,
+            // flowers or grapes before Day 15.
+            mesoSeed.visible = day < 15;
+            mesoSeed.scale.setScalar(0.8 + Math.min(day, 14) * 0.025);
+            const trunkScale = day < 15 ? 0 : Math.min(1, (day - 15) / 30);
+            mesoTrunk.scale.set(1, trunkScale, 1);
+            mesoTrunk.position.y = trunkScale * 1.1; // keep grounded
+            mesoLeaves.scale.setScalar(canopyScale);
+            mesoLeaves.visible = day >= 15;
+            mesoFlowers.visible = day >= 45 && day < 65;
+            mesoFlowers.scale.setScalar(Math.min(1, Math.max(0.1, (day - 45) / 10)));
+
+            // Grapes appear at fruit set (Day 65), develop through Day 95,
+            // and become purple during ripening from Day 120 to harvest.
+            if(day < 65) {
+                mesoGrapes.visible = false;
+            } else {
+                mesoGrapes.visible = true;
+                mesoGrapes.scale.setScalar(Math.max(0.2, Math.min(1, (day - 65) / 30)));
+                
+                if(day >= 120) {
+                    const progress = Math.min(1, (day - 120) / 30);
+                    const green = new THREE.Color(0x16a34a);
+                    const purple = new THREE.Color(0x4c1d95); // Deep purple
+                    grapeMat.color.lerpColors(green, purple, progress);
+                    
+                    // Leaves turn slightly yellow/brown
+                    const leafGreen = new THREE.Color(0x16a34a);
+                    const leafYellow = new THREE.Color(0xca8a04);
+                    leafMat.color.lerpColors(leafGreen, leafYellow, progress * 0.6);
+                } else {
+                    grapeMat.color.setHex(0x16a34a);
+                    leafMat.color.setHex(0x16a34a);
+                }
+            }
+        }
+
+        function lifecycleLabel(day) {
+            if (day < 15) return 'GERMINATION';
+            if (day < 45) return 'VEGETATIVE';
+            if (day < 65) return 'FLOWERING';
+            if (day < 95) return 'FRUIT SET';
+            if (day < 120) return 'BERRY DEVELOPMENT';
+            if (day < 150) return 'RIPENING';
+            return 'HARVEST';
+        }
+
+        // Main Loop
+        const clock = new THREE.Clock();
+        function animate() {
+            requestAnimationFrame(animate);
+            const delta = clock.getDelta();
+            const time = clock.getElapsedTime();
+
+            // Camera Smoothing
+            camera.position.lerp(views[state.view].pos, 0.05);
+            currentLook.lerp(views[state.view].look, 0.05);
+            camera.lookAt(currentLook);
+
+            // Rain Physics
+            if(state.weather === 'rain' && rainMat.opacity > 0) {
+                const pos = rainSystem.geometry.attributes.position.array;
+                for(let i=1; i<rainCount*3; i+=3) {
+                    pos[i] -= 40 * delta;
+                    if(pos[i] < 0) pos[i] = 60;
+                }
+                rainSystem.geometry.attributes.position.needsUpdate = true;
+            }
+
+            // Calculate global hydrogel scale multiplier based on simulated moisture data
+            const currentGelSat = state.gelHistory[14] || 80;
+            const targetScaleMultiplier = Math.max(0.2, currentGelSat / 80); // Shrinks drastically if dry
+            if(!window.gelScaleMultiplier) window.gelScaleMultiplier = 1.0;
+            window.gelScaleMultiplier += (targetScaleMultiplier - window.gelScaleMultiplier) * 0.05; // Smooth interpolation
+
+            // Update Farm Gels (Macro view dynamic swelling/contracting)
+            if(macroGroup.visible) {
+                for(let i=0; i<gelCount; i++) {
+                    const data = farmGelData[i];
+                    // Base size * Weather Multiplier * Natural pulsing
+                    const s = data.baseScale * window.gelScaleMultiplier * (1 + Math.sin(time * 2 + data.phase) * 0.05);
+                    dummyGel.position.set(data.px, data.py, data.pz);
+                    dummyGel.scale.set(s, s, s);
+                    dummyGel.updateMatrix();
+                    farmGels.setMatrixAt(i, dummyGel.matrix);
+                }
+                farmGels.instanceMatrix.needsUpdate = true;
+            }
+
+            // Hydrogel Pulsing (Micro view dynamic swelling/contracting)
+            if(state.view === 'micro') {
+                gels.forEach((g, i) => {
+                    // Swollen beads pulse more significantly than contracted ones, multiplied by weather state
+                    const s = (1 + Math.sin(time * 3 + i) * (g.isSwollen ? 0.15 : 0.05)) * window.gelScaleMultiplier;
+                    g.mesh.scale.set(s, s, s);
+                });
+            }
+
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        // Data Update Loop (Fires every 0.5s if playing)
+        setInterval(() => {
+            if(!state.isPlaying) return;
+            
+            // Advance Day
+            state.day++;
+            if(state.day > MAX_DAYS) state.day = 0;
+            
+            // Update UI Day Counter & Progress
+            document.getElementById('day-counter').innerText = `DAY ${state.day} • ${lifecycleLabel(state.day)}`;
+            document.getElementById('timeline-progress').style.width = `${(state.day / MAX_DAYS) * 100}%`;
+
+            // Update 3D Growth
+            updatePlantGrowth();
+
+            // Simulate Data
+            let moistureChange = -0.5; // Normal depletion
+            if (state.weather === 'rain') moistureChange = 4; // Fills up fast in rain
+            if (state.weather === 'sun') moistureChange = -2; // Dries out fast in sun
+
+            let newMoisture = state.moistureHistory[14] + moistureChange;
+            newMoisture = Math.max(10, Math.min(100, newMoisture));
+            state.moistureHistory.shift(); state.moistureHistory.push(newMoisture);
+            
+            // Hydrogels retain water better but still deplete
+            state.gelHistory.shift(); state.gelHistory.push(Math.min(100, newMoisture + 30));
+
+            moistureChart.update();
+            document.getElementById('val-moisture').innerText = `${newMoisture.toFixed(1)}%`;
+            
+            // ML Predictions
+            const yieldPred = (state.day / MAX_DAYS) * 4.6;
+            document.getElementById('pred-yield').innerText = `${yieldPred.toFixed(1)} t/ac`;
+            document.getElementById('bar-yield').style.width = `${(yieldPred / 5) * 100}%`;
+
+            let stress = state.weather === 'sun' && newMoisture < 40 ? 0.8 : 0.2;
+            document.getElementById('pred-stress').innerText = stress.toFixed(2);
+            document.getElementById('bar-stress').style.width = `${stress * 100}%`;
+            document.getElementById('bar-stress').className = `progress-bar-fill ${stress > 0.6 ? 'bg-rose-500' : 'bg-cyanAccent'}`;
+
+            const recEl = document.getElementById('rec-action');
+            if(stress > 0.6) {
+                recEl.innerText = "IRRIGATION REQUIRED";
+                recEl.className = "text-xs font-bold text-rose-500";
+            } else {
+                recEl.innerText = "NOT REQUIRED";
+                recEl.className = "text-xs font-bold text-emeraldAccent";
+            }
+
+        }, 500); // Faster simulation speed
+
+        // Initial setup
+        updatePlantGrowth();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = container.offsetWidth / container.offsetHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.offsetWidth, container.offsetHeight);
+        });
+    </script>
+</body>
+</html>
